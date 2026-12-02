@@ -1,5 +1,5 @@
 [package]
-name = "winwave_remote"
+name = "rustdesk"
 version = "1.5.3"
 authors = ["rustdesk <info@rustdesk.com>"]
 edition = "2021"
