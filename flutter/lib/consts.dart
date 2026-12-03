@@ -740,3 +740,6 @@ extension WindowsTargetExt on int {
 }
 
 const kCheckSoftwareUpdateFinish = 'check_software_update_finish';
+
+// WinWave: 认证服务地址（工程师版由 client/customize.py 写入；客户版为空 = 无登录闸门）
+const kWinWaveAuthUrl = '';

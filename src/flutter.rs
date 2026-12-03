@@ -1334,6 +1334,15 @@ pub fn session_add(
         ConnType::DEFAULT_CONN
     };
 
+    // WinWave: 工程师版登录闸门兜底（正常登录后 Flutter 层已校验并写入
+    // LocalConfig["winwave-token"]；此处防 UI 层被绕过。客户版
+    // WINWAVE_AUTH_URL 为空，闸门不生效。）
+    if !hbb_common::config::WINWAVE_AUTH_URL.is_empty()
+        && LocalConfig::get_option("winwave-token").is_empty()
+    {
+        bail!("winwave-auth-required");
+    }
+
     // to-do: check the same id session.
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         if session.lc.read().unwrap().conn_type != conn_type {

@@ -116,6 +116,9 @@ const CHARS: &[char] = &[
 pub const RENDEZVOUS_SERVERS: &[&str] = &["ecs.winwave.com.cn:21116"];
 pub const RS_PUB_KEY: &str = "GAzrWUjiv7ZIpOWg2eeGpFjefJdMxleKkfTiEUBm8Po=";
 
+// WinWave: 认证服务地址（工程师版由 customize.py 写入；客户版为空 = session_add 闸门不生效）
+pub const WINWAVE_AUTH_URL: &str = "";
+
 pub const RENDEZVOUS_PORT: i32 = 21116;
 pub const RELAY_PORT: i32 = 21117;
 pub const WS_RENDEZVOUS_PORT: i32 = 21118;

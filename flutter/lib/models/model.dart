@@ -24,6 +24,7 @@ import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/models/winwave_auth.dart';
 import 'package:flutter_hbb/models/desktop_render_texture.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
@@ -4117,7 +4118,51 @@ class FFI {
   }
 
   /// Start with the given [id]. Only transfer file if [isFileTransfer], only view camera if [isViewCamera], only port forward if [isPortForward].
+  ///
+  /// WinWave: 工程师版在此做登录闸门，登录校验通过后才真正建立会话。
   void start(
+    String id, {
+    bool isFileTransfer = false,
+    bool isViewCamera = false,
+    bool isPortForward = false,
+    bool isRdp = false,
+    bool isTerminal = false,
+    String? switchUuid,
+    String? password,
+    bool? isSharedPassword,
+    String? connToken,
+    bool? forceRelay,
+    int? tabWindowId,
+    int? display,
+    List<int>? displays,
+    String loginMethod = '',
+  }) {
+    WinWaveAuth.instance.gate().then((ok) {
+      if (ok) {
+        _startInternal(
+          id,
+          isFileTransfer: isFileTransfer,
+          isViewCamera: isViewCamera,
+          isPortForward: isPortForward,
+          isRdp: isRdp,
+          isTerminal: isTerminal,
+          switchUuid: switchUuid,
+          password: password,
+          isSharedPassword: isSharedPassword,
+          connToken: connToken,
+          forceRelay: forceRelay,
+          tabWindowId: tabWindowId,
+          display: display,
+          displays: displays,
+          loginMethod: loginMethod,
+        );
+      } else {
+        debugPrint('winwave auth gate blocked session to $id');
+      }
+    });
+  }
+
+  void _startInternal(
     String id, {
     bool isFileTransfer = false,
     bool isViewCamera = false,
@@ -4180,6 +4225,7 @@ class FFI {
         connToken: connToken,
         loginMethod: loginMethod,
       );
+      WinWaveAuth.instance.reportStart(sessionId.toString(), id, connType.name);
     } else if (display != null) {
       if (displays == null) {
         debugPrint(
@@ -4415,6 +4461,7 @@ class FFI {
     inputModel.disposeRelativeMouseMode();
     inputModel.disposeSideButtonTracking();
     if (closeSession) {
+      WinWaveAuth.instance.reportEnd(sessionId.toString());
       await bind.sessionClose(sessionId: sessionId);
     }
     debugPrint('model $id closed');
