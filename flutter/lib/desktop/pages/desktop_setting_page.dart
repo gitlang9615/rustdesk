@@ -20,13 +20,13 @@ import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
+import 'package:flutter_hbb/models/winwave_auth.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
-import '../../common/widgets/login.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
@@ -75,7 +75,9 @@ class DesktopSettingPage extends StatefulWidget {
         bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
       SettingsTabKey.network,
     if (!bind.isIncomingOnly()) SettingsTabKey.display,
-    if (!bind.isDisableAccount()) SettingsTabKey.account,
+    // 客户版（未启用 WinWave 认证）不展示账号入口，避免无意义的官方登录页
+    if (WinWaveAuth.instance.enabled && !bind.isDisableAccount())
+      SettingsTabKey.account,
     if (isWindows &&
         !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
@@ -671,8 +673,11 @@ class _GeneralState extends State<_General> {
         kOptionAllowAskForNoteAtEndOfConnection,
         isServer: false,
         optSetter: (key, value) async {
-          if (value && !gFFI.userModel.isLogin) {
-            final res = await loginDialog();
+          // WinWave 定制：仅工程师版（启用认证）要求先登录，且走我们的登录框。
+          if (value &&
+              WinWaveAuth.instance.enabled &&
+              !WinWaveAuth.instance.loggedIn) {
+            final res = await showWinWaveLoginDialog(context);
             if (res != true) return;
           }
           await mainSetLocalBoolOption(key, value);
@@ -2336,78 +2341,96 @@ class _AccountState extends State<_Account> {
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
 
+  // WinWave 定制：账号入口走我们的认证服务，不再使用官方 userModel 登录。
+  // 客户版（未启用 WinWave 认证）根本不会渲染本 tab，这里仍做守卫。
   Widget accountAction() {
-    return Obx(() => _Button(
-        gFFI.userModel.userName.value.isEmpty
-            ? 'Login'
-            : '${translate('Logout')} (${gFFI.userModel.accountLabelWithHandle})',
-        () => {
-              gFFI.userModel.userName.value.isEmpty
-                  ? loginDialog()
-                  : logOutConfirmDialog()
-            }));
+    final auth = WinWaveAuth.instance;
+    if (!auth.enabled) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        if (!auth.loggedIn) {
+          return _Button('Login', () => showWinWaveLoginDialog(context));
+        }
+        return _Button('Logout (${auth.user})', () async {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('WinWave Remote'),
+              content: const Text('确定要登出吗？登出后需重新登录才能发起远程连接。'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: const Text('取消')),
+                TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: const Text('登出')),
+              ],
+            ),
+          );
+          if (ok == true) await auth.logout();
+        });
+      },
+    );
   }
 
   Widget useInfo() {
-    return Obx(() => Offstage(
-          offstage: gFFI.userModel.userName.value.isEmpty,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Builder(builder: (context) {
-              final avatarWidget = _buildUserAvatar();
-              return Row(
-                children: [
-                  if (avatarWidget != null) avatarWidget,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          gFFI.userModel.displayNameOrUserName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        SelectionArea(
-                          child: Text(
-                            '@${gFFI.userModel.userName.value}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }),
+    final auth = WinWaveAuth.instance;
+    if (!auth.enabled) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        if (!auth.loggedIn) return const SizedBox.shrink();
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(10),
           ),
-        )).marginOnly(left: 18, top: 16);
-  }
-
-  Widget? _buildUserAvatar() {
-    // Resolve relative avatar path at display time
-    final avatar =
-        bind.mainResolveAvatarUrl(avatar: gFFI.userModel.avatar.value);
-    return buildAvatarWidget(
-      avatar: avatar,
-      size: 44,
+          child: Row(
+            children: [
+              const Icon(Icons.account_circle, size: 44),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      auth.user.isEmpty ? '-' : auth.user,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    SelectionArea(
+                      child: Text(
+                        auth.expiresAt.isEmpty
+                            ? '与万纬工作平台账号一致'
+                            : '有效期至 ${_formatExpiry(auth.expiresAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).textTheme.bodySmall?.color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ).marginOnly(left: 18, top: 16);
+      },
     );
   }
+
+  String _formatExpiry(String raw) => raw.length >= 16
+      ? '${raw.substring(0, 10)} ${raw.substring(11, 16)}'
+      : raw;
 }
 
 class _Checkbox extends StatefulWidget {

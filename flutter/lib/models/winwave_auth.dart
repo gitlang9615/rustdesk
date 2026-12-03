@@ -188,17 +188,94 @@ class WinWaveAuthGate extends StatelessWidget {
   }
 }
 
-class _LoginCard extends StatefulWidget {
-  const _LoginCard();
-
-  @override
-  State<_LoginCard> createState() => _LoginCardState();
+/// 供设置页等入口复用的登录弹窗。登录成功返回 true，取消返回 null/false。
+Future<bool?> showWinWaveLoginDialog(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: true,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('WinWave Remote 工程师登录'),
+      content: SizedBox(
+        width: 340,
+        child: WinWaveLoginForm(
+          onSuccess: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ),
+    ),
+  );
 }
 
-class _LoginCardState extends State<_LoginCard> {
+/// 登录表单（全屏闸门与设置页弹窗共用）。
+/// onSuccess 在登录成功时回调，弹窗据此关闭自身。
+class WinWaveLoginForm extends StatefulWidget {
+  final VoidCallback? onSuccess;
+  const WinWaveLoginForm({super.key, this.onSuccess});
+
+  @override
+  State<WinWaveLoginForm> createState() => _WinWaveLoginFormState();
+}
+
+class _WinWaveLoginFormState extends State<WinWaveLoginForm> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   String _error = '';
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _username,
+          decoration: const InputDecoration(
+              labelText: '账号（与万纬工作平台一致）'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _password,
+          obscureText: true,
+          onSubmitted: (_) => _doLogin(),
+          decoration: const InputDecoration(labelText: '密码'),
+        ),
+        const SizedBox(height: 20),
+        ListenableBuilder(
+          listenable: WinWaveAuth.instance,
+          builder: (context, _) => WinWaveAuth.instance.loggingIn
+              ? const Center(
+                  child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2)))
+              : ElevatedButton(
+                  onPressed: _doLogin, child: const Text('登录')),
+        ),
+        if (_error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(_error,
+                style: const TextStyle(color: Colors.red, fontSize: 13),
+                textAlign: TextAlign.center),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _doLogin() async {
+    final err = await WinWaveAuth.instance
+        .login(_username.text.trim(), _password.text);
+    if (!mounted) return;
+    if (err.isEmpty) {
+      widget.onSuccess?.call();
+    } else {
+      setState(() => _error = err);
+    }
+  }
+}
+
+/// 全屏登录卡片（主界面闸门）
+class _LoginCard extends StatelessWidget {
+  const _LoginCard();
 
   @override
   Widget build(BuildContext context) {
@@ -214,54 +291,17 @@ class _LoginCardState extends State<_LoginCard> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('WinWave Remote 工程师登录',
+              children: const [
+                Text('WinWave Remote 工程师登录',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                     textAlign: TextAlign.center),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _username,
-                  decoration: const InputDecoration(
-                      labelText: '账号（与万纬工作平台一致）'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _password,
-                  obscureText: true,
-                  onSubmitted: (_) => _doLogin(),
-                  decoration: const InputDecoration(labelText: '密码'),
-                ),
-                const SizedBox(height: 20),
-                ListenableBuilder(
-                  listenable: WinWaveAuth.instance,
-                  builder: (context, _) => WinWaveAuth.instance.loggingIn
-                      ? const Center(
-                          child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2)))
-                      : ElevatedButton(
-                          onPressed: _doLogin, child: const Text('登录')),
-                ),
-                if (_error.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(_error,
-                        style: const TextStyle(color: Colors.red, fontSize: 13),
-                        textAlign: TextAlign.center),
-                  ),
+                SizedBox(height: 20),
+                WinWaveLoginForm(),
               ],
             ),
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _doLogin() async {
-    final err = await WinWaveAuth.instance
-        .login(_username.text.trim(), _password.text);
-    if (!mounted) return;
-    setState(() => _error = err);
   }
 }
