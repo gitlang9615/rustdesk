@@ -5,6 +5,7 @@
 //   - 事件上报：connect_start / connect_end 上报认证服务（失败不阻断控制）
 // 客户版（kWinWaveAuthUrl 为空）：本模块全部逻辑不生效。
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';

@@ -24,6 +24,13 @@ from pathlib import Path
 
 BRAND_APP_NAME = "WinWave Remote"  # 英文名，避免中文导致的路径/兼容问题
 
+# Windows runner 默认 cp1252 控制台无法输出中文日志（UnicodeEncodeError），强制 UTF-8
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    except (AttributeError, ValueError):
+        pass
+
 
 def log(msg):
     print(f"[customize] {msg}")
