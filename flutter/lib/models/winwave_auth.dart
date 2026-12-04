@@ -23,11 +23,8 @@ class WinWaveAuth extends ChangeNotifier {
     token = bind.mainGetLocalOption(key: kWinWaveOptionToken);
     user = bind.mainGetLocalOption(key: kWinWaveOptionUser);
     expiresAt = bind.mainGetLocalOption(key: kWinWaveOptionExpires);
-    // token 本地记录已过期则视为未登录（服务端 verify 仍会最终把关）
-    if (expiresAt.isNotEmpty &&
-        DateTime.tryParse(expiresAt)?.isBefore(DateTime.now()) == true) {
-      token = '';
-    }
+    // WinWave 定制：本机信任 —— 本地不再因 expiresAt 过期而清空 token。
+    // 服务端 token 已改为长期有效，仅"手动注销 / 管理员吊销"才失效。
     bind.mainSetLocalOption(key: kWinWaveOptionToken, value: token);
   }
 

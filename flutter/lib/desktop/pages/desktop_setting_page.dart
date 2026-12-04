@@ -2407,9 +2407,8 @@ class _AccountState extends State<_Account> {
                     const SizedBox(height: 2),
                     SelectionArea(
                       child: Text(
-                        auth.expiresAt.isEmpty
-                            ? '与万纬工作平台账号一致'
-                            : '有效期至 ${_formatExpiry(auth.expiresAt)}',
+                        // WinWave 定制：token 长期有效（仅注销/吊销失效），不再显示"有效期至"避免误解
+                        '本机信任 · 长期有效（注销后失效）',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2428,9 +2427,6 @@ class _AccountState extends State<_Account> {
     );
   }
 
-  String _formatExpiry(String raw) => raw.length >= 16
-      ? '${raw.substring(0, 10)} ${raw.substring(11, 16)}'
-      : raw;
 }
 
 class _Checkbox extends StatefulWidget {

@@ -191,7 +191,7 @@ jobs:
         job:
           # - { target: i686-pc-windows-msvc        , os: windows-2022                  }
           # - { target: x86_64-pc-windows-gnu       , os: windows-2022                  }
-          # WinWave: 仅工程师版（主控+登录闸门）；客户被控版用已有 v1.0.2 产物
+          # WinWave: x86_64 双构建 —— customer=客户被控绿色版（incoming/免登录），engineer=工程师主控版（登录闸门）
           - {
               target: x86_64-pc-windows-msvc,
               os: windows-2022,
@@ -199,6 +199,27 @@ jobs:
               flutter-arch: x64,
               vcpkg-triplet: x64-windows-static,
               build-args: "--vram",
+              profile: customer,
+            }
+          - {
+              target: x86_64-pc-windows-msvc,
+              os: windows-2022,
+              arch: x86_64,
+              flutter-arch: x64,
+              vcpkg-triplet: x64-windows-static,
+              build-args: "--vram",
+              profile: engineer,
+            }
+          # WinWave: Windows ARM64 工程师主控版（主控+登录闸门）
+          - {
+              target: aarch64-pc-windows-msvc,
+              os: windows-11-arm,
+              arch: aarch64,
+              flutter-arch: arm64,
+              vcpkg-triplet: arm64-windows-static,
+              # vram is x86/x64-only (NVENC needs CUDA, Intel MediaSDK needs __rdtsc);
+              # no NV/Intel/AMD hardware exists on Windows-on-ARM, so vram stays disabled here.
+              build-args: "",
               profile: engineer,
             }
     steps:
@@ -543,7 +564,8 @@ jobs:
         # Builds the MSI for the matrix arch. res/msi (WiX v4 + native CustomActions) carries
         # both x64 and ARM64 platform configs; WcaUtil/DUtil ship arm64 libs. msbuild platform
         # is x64 / ARM64; the produced Package.msi is globbed since its bin/<platform>/ dir varies.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        # WinWave: 客户被控版仅出绿色免安装 exe，不构建 MSI
+        if: env.UPLOAD_ARTIFACT == 'true' && matrix.job.profile != 'customer'
         run: |
           pushd ./res/msi
           python preprocess.py --arp -d ../../rustdesk
@@ -555,6 +577,8 @@ jobs:
           sha256sum ../../SignOutput/rustdesk-*.msi
 
       - name: Build pre-built MSI template
+        # WinWave: 客户被控版仅出绿色免安装 exe，不构建 MSI 模板
+        if: matrix.job.profile != 'customer'
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
         # tree is reset around this second variant; and it locates the app as
         # <app-name>.exe inside the dist, so the dist copy is renamed to match.
@@ -596,7 +620,8 @@ jobs:
           rm -r -fo ./rustdesk-msi-template
 
       - name: Upload unsigned msi template
-        if: env.UPLOAD_ARTIFACT == 'true'
+        # WinWave: 客户被控版仅出绿色免安装 exe，不上传 MSI 模板
+        if: env.UPLOAD_ARTIFACT == 'true' && matrix.job.profile != 'customer'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rustdesk-unsigned-msi-template-${{ matrix.job.arch }}-${{ matrix.job.profile }}
@@ -617,7 +642,8 @@ jobs:
           if-no-files-found: error
 
       - name: Upload signed Windows Flutter MSI
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
+        # WinWave: 客户被控版仅出绿色免安装 exe，不上传 MSI
+        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2' && matrix.job.profile != 'customer'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-flutter-${{ matrix.job.arch }}-msi
@@ -1436,20 +1462,20 @@ jobs:
           files: ./rustdesk-update.json
 
   publish_unsigned:
-    # WinWave: 仅工程师版 —— macOS Intel/ARM dmg + Windows x64 便携 exe（sciter x86 已裁剪）
+    # WinWave: 5 产物 —— macOS Intel/ARM 工程师版 dmg + Windows x64/ARM64 工程师版便携 exe + Windows x64 客户被控绿色版 exe
     needs:
       - build-for-macOS
       - build-for-windows-flutter
     runs-on: ubuntu-latest
     if: ${{ inputs.upload-artifact }}
     steps:
-      - name: Download artifacts
+      - name: Download artifacts (macOS Intel engineer)
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: rustdesk-unsigned-macos-x86_64
           path: ./
 
-      - name: Download Artifacts
+      - name: Download Artifacts (macOS ARM engineer)
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: rustdesk-unsigned-macos-aarch64
@@ -1459,11 +1485,23 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: rustdesk-unsigned-windows-x86_64-engineer
-          path: ./windows-x86_64/
+          path: ./windows-x86_64-engineer/
+
+      - name: Download Artifacts (WinWave engineer aarch64)
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-unsigned-windows-aarch64-engineer
+          path: ./windows-aarch64-engineer/
+
+      - name: Download Artifacts (WinWave customer x86_64)
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-unsigned-windows-x86_64-customer
+          path: ./windows-x86_64-customer/
 
       - name: Combine unsigned app
         run: |
-          tar czf rustdesk-${{ env.VERSION }}-unsigned.tar.gz *.dmg windows-x86_64
+          tar czf rustdesk-${{ env.VERSION }}-unsigned.tar.gz *.dmg windows-x86_64-engineer windows-aarch64-engineer windows-x86_64-customer
 
       - name: Publish unsigned app
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1

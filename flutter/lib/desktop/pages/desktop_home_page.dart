@@ -61,16 +61,66 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     return _buildBlock(
-        child: WinWaveAuthGate(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         children: [
-          buildLeftPane(context),
-          if (!isIncomingOnly) const VerticalDivider(width: 1),
-          if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                buildLeftPane(context),
+                if (!isIncomingOnly) const VerticalDivider(width: 1),
+                if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
+              ],
+            ),
+          ),
+          _buildAuthStatusBar(),
         ],
       ),
-    ));
+    );
+  }
+
+  // WinWave 定制：主窗口底部状态栏。被控免登录直达；登录态仅作提示，不阻塞主页。
+  Widget _buildAuthStatusBar() {
+    final auth = WinWaveAuth.instance;
+    if (!auth.enabled) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        final text = auth.loggedIn
+            ? '就绪，${auth.user.isEmpty ? '工程师' : auth.user}登录成功'
+            : '就绪，可被控（发起远程连接前需登录）';
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            border: Border(
+              top: BorderSide(color: cs.outlineVariant.withOpacity(0.5), width: 1),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                auth.loggedIn ? Icons.check_circle : Icons.info_outline,
+                size: 14,
+                color: auth.loggedIn ? cs.primary : cs.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
