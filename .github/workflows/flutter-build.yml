@@ -577,8 +577,7 @@ jobs:
           sha256sum ../../SignOutput/rustdesk-*.msi
 
       - name: Build pre-built MSI template
-        # WinWave: 客户被控版仅出绿色免安装 exe，不构建 MSI 模板
-        if: matrix.job.profile != 'customer'
+        # WinWave: 客户被控版仅出绿色免安装 exe，不构建 MSI 模板（合并到下方原 if 条件）
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
         # tree is reset around this second variant; and it locates the app as
         # <app-name>.exe inside the dist, so the dist copy is renamed to match.
@@ -596,7 +595,7 @@ jobs:
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: env.UPLOAD_ARTIFACT == 'true' && matrix.job.profile != 'customer'
         run: |
           git checkout -- res/msi
           cp -r ./rustdesk ./rustdesk-msi-template
